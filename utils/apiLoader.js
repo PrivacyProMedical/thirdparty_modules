@@ -585,6 +585,22 @@ export function validateExportedFunctionResult(moduleApi, functionName, result) 
   return result;
 }
 
+/**
+ * A cheap change stamp for a source file: mtime in milliseconds, plus the size.
+ *
+ * Used by the runtime's Python hot reload. `mtimeMs` alone is enough for editor
+ * saves; folding the size in keeps a same-millisecond rewrite of a different
+ * length from being missed on a coarse filesystem.
+ */
+function statStamp(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return null;
+  }
+}
+
 export function createPyodideModuleRuntime({
   moduleDir,
   loadPyodide,
@@ -596,6 +612,8 @@ export function createPyodideModuleRuntime({
   let py = '';
   let pyodide = null;
   let moduleApi = null;
+  let moduleSchema = null;
+  let pythonStamp = null;
 
   async function init(ctx) {
     if (pyodide || py || mainPy) {
@@ -610,6 +628,7 @@ export function createPyodideModuleRuntime({
 
     if (mainPy && fs.existsSync(mainPy)) {
       py = fs.readFileSync(mainPy, 'utf-8');
+      pythonStamp = statStamp(mainPy);
     }
 
     if (!py) {
@@ -620,7 +639,7 @@ export function createPyodideModuleRuntime({
     const moduleSchemaSnapshot = readAndValidateModuleSchema(schemaPath, {
       sourceLabel,
     });
-    const moduleSchema = moduleSchemaSnapshot?.moduleSchema || null;
+    moduleSchema = moduleSchemaSnapshot?.moduleSchema || null;
 
     const packageCacheDir = path.join(path.dirname(mainPy), 'requirements');
     if (!fs.existsSync(packageCacheDir)) {
@@ -656,6 +675,12 @@ export function createPyodideModuleRuntime({
     await pyodide.runPythonAsync(py);
     micropip.destroy();
 
+    defineModuleApi();
+    return pyodide;
+  }
+
+  /** (Re)validate the loaded Python functions against the schema in scope. */
+  function defineModuleApi() {
     const inspection = inspectPyodideDefinedFunctions(pyodide);
     moduleApi = moduleSchema
       ? validateModuleSchema(moduleSchema, {
@@ -663,8 +688,68 @@ export function createPyodideModuleRuntime({
         definedFunctions: inspection?.defined_functions || {},
       })
       : createFreeModeModuleApi(sourceLabel, inspection?.defined_functions || {});
+    return moduleApi;
+  }
 
-    return pyodide;
+  /**
+   * Re-execute api/main.py when it changed on disk.
+   *
+   * Editing a module's Python used to require deactivating the module (and with
+   * it the Pyodide interpreter): `init()` reads the source exactly once. That
+   * made every algorithm change a reload, and in the packaged app a reload also
+   * costs the interpreter boot plus the wheel installs.
+   *
+   * Reloading the SOURCE is cheap and safe in the same interpreter: it is the
+   * same module run again, so previously defined functions are simply redefined.
+   * Packages, packageCacheDir and the interpreter survive, and a signature change
+   * is still caught because the schema is re-validated against the new functions.
+   * A failed reload (syntax error, missing package) restores the previous
+   * snapshot and throws, so a typo cannot leave the module silently dead.
+   */
+  async function reloadPythonIfChanged() {
+    if (!pyodide || !mainPy) {
+      return { reloaded: false };
+    }
+    let stamp;
+    try {
+      stamp = statStamp(mainPy);
+    } catch {
+      return { reloaded: false };
+    }
+    if (stamp === null || stamp === pythonStamp) {
+      return { reloaded: false };
+    }
+
+    const previous = {
+      py,
+      pythonStamp,
+      moduleSchema,
+      moduleApi,
+    };
+    try {
+      const source = fs.readFileSync(mainPy, 'utf-8');
+      const schemaPath = path.join(path.dirname(mainPy), 'schema.json');
+      const snapshot = readAndValidateModuleSchema(schemaPath, { sourceLabel });
+      py = source;
+      moduleSchema = snapshot?.moduleSchema || null;
+      pythonStamp = stamp;
+      initializePyodideModuleEnvironment(pyodide, mainPy);
+      await pyodide.runPythonAsync(py);
+      const api = defineModuleApi();
+      return {
+        reloaded: true,
+        functions: Object.keys(api?.exportedFunctions || {}),
+      };
+    } catch (error) {
+      py = previous.py;
+      pythonStamp = previous.pythonStamp;
+      moduleSchema = previous.moduleSchema;
+      moduleApi = previous.moduleApi;
+      throw Object.assign(
+        new Error(`api/main.py changed but could not be reloaded: ${error?.message || error}`),
+        { code: 'PYTHON_RELOAD_FAILED', sourceLabel },
+      );
+    }
   }
 
   function getPyodide() {
@@ -777,6 +862,9 @@ export function createPyodideModuleRuntime({
   }
 
   async function invokePythonFunction(functionName, args = []) {
+    // Hot reload: a save in the editor is picked up on the NEXT run, with no
+    // module reload and no app restart.
+    await reloadPythonIfChanged();
     const handler = pyodide.globals.get(functionName);
     const pyArgs = args.map(arg => arg == null ? null : pyodide.toPy(arg));
     const resultPy = handler(...pyArgs);
@@ -804,6 +892,7 @@ export function createPyodideModuleRuntime({
     validateCall,
     validateResult,
     invokePythonFunction,
+    reloadPythonIfChanged,
   };
 }
 
