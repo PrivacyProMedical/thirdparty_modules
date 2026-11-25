@@ -848,6 +848,62 @@ export function createPyodideModuleRuntime({
     };
   }
 
+  /**
+   * Copy a FOLDER return out of the Pyodide filesystem into a host directory.
+   *
+   * Python writes into the virtual path it was handed; a FOLDER payload describes
+   * that directory. FILE returns have bridgeOutputFilePayloadToHost; a directory
+   * return needs the same treatment for every child, which is what @pmt/smooth's
+   * main.js does by hand. Nested children are created, files are copied, and the
+   * returned payload points at real host paths.
+   */
+  function bridgeOutputFolderPayloadToHost(folderPayload, hostOutputDir) {
+    const selection = folderPayload?.selection;
+    if (!selection || typeof selection !== 'object') {
+      return folderPayload;
+    }
+    const name = String(selection.name || 'output-folder');
+    const hostDir = path.join(hostOutputDir, name);
+    fs.mkdirSync(hostDir, { recursive: true });
+    const children = Array.isArray(selection.children) ? selection.children : [];
+    const bridged = children.map((child) => {
+      const childName = String(child?.name || path.basename(String(child?.path || 'child')));
+      const target = path.join(hostDir, childName);
+      if (child?.isDirectory) {
+        fs.mkdirSync(target, { recursive: true });
+        // A directory child may describe its own contents; recurse so nested files
+        // are copied too instead of leaving an empty host directory.
+        const nested = Array.isArray(child.children) ? child.children : [];
+        const bridgedNested = nested.map((entry) => {
+          const nestedName = String(entry?.name || path.basename(String(entry?.path || 'file')));
+          const nestedTarget = path.join(target, nestedName);
+          if (entry?.isDirectory) {
+            fs.mkdirSync(nestedTarget, { recursive: true });
+            return { ...entry, path: nestedTarget };
+          }
+          if (entry?.path) bridgeFileFromVFS(entry.path, nestedTarget);
+          return { ...entry, path: nestedTarget };
+        });
+        return { ...child, path: target, children: bridgedNested };
+      }
+      const virtualPath = child?.path;
+      if (virtualPath && typeof virtualPath === 'string') {
+        bridgeFileFromVFS(virtualPath, target);
+      }
+      return { ...child, path: target };
+    });
+    return {
+      ...folderPayload,
+      selection: {
+        ...selection,
+        name,
+        path: hostDir,
+        isDirectory: true,
+        children: bridged,
+      },
+    };
+  }
+
   function extOf(p) {
     const match = p.match(/(\.[^.]+)$/);
     return match ? match[1] : '';
@@ -888,6 +944,7 @@ export function createPyodideModuleRuntime({
     stageFilePayload,
     stageFilePayloadToVirtualPath,
     bridgeOutputFilePayloadToHost,
+    bridgeOutputFolderPayloadToHost,
     extOf,
     validateCall,
     validateResult,
@@ -1134,7 +1191,19 @@ function buildTypeErrorMessage(expectedType, value, context) {
   if (context.argumentName) {
     return `Argument '${context.argumentName}' for function '${context.functionName}' must be ${expectedType}, got ${actualType}.`;
   }
-  return `Function '${context.functionName}' must use ${expectedType}, got ${actualType}.`;
+  const base = `Function '${context.functionName}' must use ${expectedType}, got ${actualType}.`;
+  // A single FILE/FOLDER return IS the payload; a dict of named fields only works
+  // when the schema declares returns.fields. Name the keys the function returned and
+  // the shape it should return — "got OBJECT" alone leaves the author guessing, and
+  // returning {'my_file': payload} for a single FILE return is an easy mistake.
+  if (context.direction === 'output' && (expectedType === 'FILE' || expectedType === 'FOLDER') && isPlainObject(value)) {
+    const keys = Object.keys(value);
+    const returnedKeys = keys.length ? keys.join(', ') : '(none)';
+    const marker = expectedType === 'FILE' ? 'isFile: true' : 'isDirectory: true';
+    return `${base} This function declares ONE ${expectedType} return, so return the ${expectedType} payload itself — `
+      + `{ from: 'module', selection: { name, path, ${marker} } } — not an object of named fields. Returned keys: ${returnedKeys}.`;
+  }
+  return base;
 }
 
 function buildRuntimeTypeErrorCode(direction) {

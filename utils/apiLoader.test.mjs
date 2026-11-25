@@ -252,6 +252,23 @@ test('validateExportedFunctionResult rejects FILE outputs that are not module-or
   );
 });
 
+test('a dict returned for a single FILE return names the keys and the shape to use', () => {
+  // The mistake this pins down: a function declaring ONE FILE return that returns
+  // {'preview_png': payload} — the author only saw "must use FILE, got OBJECT".
+  const moduleApi = buildModuleApi('one_file', [{ name: 'selection', type: 'INSTANCE' }], { type: 'FILE' });
+  assert.throws(
+    () => validateExportedFunctionResult(moduleApi, 'one_file', { preview_png: buildModuleFilePayload('a.png', '/tmp/a.png') }),
+    (error) => {
+      assert.ok(error instanceof ModuleSchemaValidationError);
+      assert.equal(error.code, 'EXPORT_API_RETURN_VALUE_INVALID');
+      assert.match(error.message, /declares ONE FILE return/);
+      assert.match(error.message, /return the FILE payload itself/);
+      assert.match(error.message, /Returned keys: preview_png/);
+      return true;
+    },
+  );
+});
+
 test('validateModuleSchema rejects declaration args that do not match Python signature names', () => {
   assert.throws(
     () => buildModuleApi(
