@@ -3,10 +3,27 @@
   "display_name": "DICOM to MP4 Converter",
   "uploader": "pmt",
   "repository": "https://github.com/PrivacyProMedical/pmtaro-viewer-dicom-to-mp4",
-  "description": "Convert DICOM files to MP4 videos.",
-  "version": "1.0.0",
+  "description": "Convert DICOM files to MP4 videos. The installed module also exposes its conversion jobs to MCP-capable harnesses.",
+  "version": "1.1.0",
   "author": "pmt",
   "homepage": "https://github.com/PrivacyProMedical/pmtaro-viewer-dicom-to-mp4",
   "license": "MIT",
-  "dependencies": ["@pmt/dcmtk", "@pmt/ffmpeg"]
+  "dependencies": ["@pmt/dcmtk", "@pmt/ffmpeg"],
+  "mcp": {
+    "servers": [
+      {
+        "id": "dicom-to-mp4",
+        "label": "DICOM to MP4",
+        "serverName": "dicom-to-mp4",
+        "transport": "stdio",
+        "command": "${MEDIORDO_EXECUTABLE}",
+        "args": ["${MODULE_DIR}/mcp/server.mjs"],
+        "env": {
+          "ELECTRON_RUN_AS_NODE": "1",
+          "PMT_DICOM_MODULE_DIR": "${MODULE_DIR}"
+        },
+        "toolCallTimeoutMs": 30000
+      }
+    ]
+  }
 }

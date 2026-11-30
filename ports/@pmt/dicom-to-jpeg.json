@@ -3,10 +3,27 @@
   "display_name": "DICOM to JPEG Converter",
   "uploader": "pmt",
   "repository": "https://github.com/PrivacyProMedical/pmtaro-viewer-dicom-to-jpeg",
-  "description": "Convert DICOM files to JPEG images.",
-  "version": "1.0.0",
+  "description": "Convert DICOM files to JPEG images. The installed module also exposes its conversion jobs to MCP-capable harnesses.",
+  "version": "1.1.0",
   "author": "pmt",
   "homepage": "https://github.com/PrivacyProMedical/pmtaro-viewer-dicom-to-jpeg",
   "license": "MIT",
-  "dependencies": ["@pmt/dcmtk"]
+  "dependencies": ["@pmt/dcmtk"],
+  "mcp": {
+    "servers": [
+      {
+        "id": "dicom-to-jpeg",
+        "label": "DICOM to JPEG",
+        "serverName": "dicom-to-jpeg",
+        "transport": "stdio",
+        "command": "${MEDIORDO_EXECUTABLE}",
+        "args": ["${MODULE_DIR}/mcp/server.mjs"],
+        "env": {
+          "ELECTRON_RUN_AS_NODE": "1",
+          "PMT_DICOM_MODULE_DIR": "${MODULE_DIR}"
+        },
+        "toolCallTimeoutMs": 30000
+      }
+    ]
+  }
 }

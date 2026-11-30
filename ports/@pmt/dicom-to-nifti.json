@@ -3,10 +3,27 @@
   "display_name": "DICOM to NIfTI Converter",
   "uploader": "pmt",
   "repository": "https://github.com/PrivacyProMedical/pmtaro-viewer-dicom-to-nifti",
-  "description": "Convert DICOM series to NIfTI (.nii.gz) files.",
-  "version": "1.0.0",
+  "description": "Convert DICOM series to NIfTI (.nii.gz) files. The installed module also exposes its conversion jobs to MCP-capable harnesses.",
+  "version": "1.1.0",
   "author": "pmt",
   "homepage": "https://github.com/PrivacyProMedical/pmtaro-viewer-dicom-to-nifti",
   "license": "MIT",
-  "dependencies": ["@pmt/dcmtk", "@pmt/dcm2niix"]
+  "dependencies": ["@pmt/dcmtk", "@pmt/dcm2niix"],
+  "mcp": {
+    "servers": [
+      {
+        "id": "dicom-to-nifti",
+        "label": "DICOM to NIfTI",
+        "serverName": "dicom-to-nifti",
+        "transport": "stdio",
+        "command": "${MEDIORDO_EXECUTABLE}",
+        "args": ["${MODULE_DIR}/mcp/server.mjs"],
+        "env": {
+          "ELECTRON_RUN_AS_NODE": "1",
+          "PMT_DICOM_MODULE_DIR": "${MODULE_DIR}"
+        },
+        "toolCallTimeoutMs": 30000
+      }
+    ]
+  }
 }
