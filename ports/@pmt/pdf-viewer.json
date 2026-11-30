@@ -3,10 +3,10 @@
   "display_name": "PDF Viewer",
   "uploader": "pmt",
   "repository": "https://github.com/PrivacyProMedical/pmtaro-viewer-pdf-viewer.git",
-  "description": "PDF Viewer module for PMTaro Viewer.",
-  "version": "1.0.0",
+  "description": "PDF viewer with selectable text on scanned pages via OCR (requires @pmt/ocr-deidentification). Project-wide de-identification is configured in @pmt/multi-modality-export.",
   "author": "PMT",
   "homepage": "https://github.com/PrivacyProMedical/pmtaro-viewer-pdf-viewer",
   "license": "MIT",
-  "dependencies": ["ocr-deidentification"]
+  "hidden": true,
+  "dependencies": ["@pmt/ocr-deidentification"]
 }

@@ -3,11 +3,28 @@
   "display_name": "OCR De-identification",
   "uploader": "pmt",
   "repository": "https://github.com/PrivacyProMedical/pmtaro-viewer-ocr-deidentification",
-  "description": "Run OCR over selected DICOM data, review recognized text regions in a confirmation list, and redact the checked regions (black coverage) into redacted DICOM files.",
-  "version": "1.0.0",
+  "description": "OCR for DICOM selections, PDFs, and common images. The installed module also exposes PDF and image OCR to MCP-capable harnesses.",
+  "version": "1.1.0",
   "author": "pmt",
   "homepage": "https://github.com/PrivacyProMedical/pmtaro-viewer-ocr-deidentification",
   "license": "MIT",
   "hidden": true,
-  "dependencies": ["@pmt/newbee-ocr-cli"]
+  "dependencies": ["@pmt/newbee-ocr-cli"],
+  "mcp": {
+    "servers": [
+      {
+        "id": "ocr",
+        "label": "OCR",
+        "serverName": "ocr",
+        "transport": "stdio",
+        "command": "${MEDIORDO_EXECUTABLE}",
+        "args": ["${MODULE_DIR}/mcp/server.mjs"],
+        "env": {
+          "ELECTRON_RUN_AS_NODE": "1",
+          "PMT_OCR_MODULE_DIR": "${MODULE_DIR}"
+        },
+        "toolCallTimeoutMs": 30000
+      }
+    ]
+  }
 }
