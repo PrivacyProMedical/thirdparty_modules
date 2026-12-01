@@ -7,6 +7,5 @@
   "author": "PMT",
   "homepage": "https://github.com/PrivacyProMedical/pmtaro-viewer-pdf-viewer",
   "license": "MIT",
-  "hidden": true,
   "dependencies": ["@pmt/ocr-deidentification"]
 }
